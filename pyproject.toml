@@ -1,0 +1,23 @@
+[tool.poetry]
+name = "vm"
+version = "0.1.0"
+description = "Toy virtual machine simulator with assembly compiler"
+authors = []
+readme = "README.md"
+packages = [{include = "vm", from = "src"}]
+
+[tool.poetry.dependencies]
+python = "^3.10"
+
+[tool.poetry.group.dev.dependencies]
+pytest = "^8.0.0"
+pytest-cov = "^5.0.0"
+
+[tool.poetry.scripts]
+vm-compile = "vm.cli.compile:main"
+vm-run = "vm.cli.run:main"
+vm = "vm.cli.main:main"
+
+[build-system]
+requires = ["poetry-core"]
+build-backend = "poetry.core.masonry.api"
