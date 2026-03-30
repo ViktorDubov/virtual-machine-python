@@ -23,7 +23,7 @@ class TestDecodedInstruction:
             operand1_value=0,
             operand2_type=OperandType.CONSTANT,
             operand2_value=42,
-            size=3
+            size=5  # 2 operands = 5 bytes
         )
         
         assert inst.opcode == Opcode.MOV
@@ -31,7 +31,7 @@ class TestDecodedInstruction:
         assert inst.operand1_value == 0
         assert inst.operand2_type == OperandType.CONSTANT
         assert inst.operand2_value == 42
-        assert inst.size == 3
+        assert inst.size == 5
     
     def test_operand_count_zero(self):
         """Test operand count for zero operands."""
@@ -54,7 +54,7 @@ class TestDecodedInstruction:
             operand1_value=0,
             operand2_type=None,
             operand2_value=None,
-            size=2
+            size=3  # 1 operand = 3 bytes
         )
         
         assert inst.operand_count == 1
@@ -67,7 +67,7 @@ class TestDecodedInstruction:
             operand1_value=0,
             operand2_type=OperandType.CONSTANT,
             operand2_value=42,
-            size=3
+            size=5  # 2 operands = 5 bytes
         )
         
         assert inst.operand_count == 2
@@ -81,7 +81,8 @@ class TestEncodeInstruction:
         inst = Instruction(opcode='HLT', operands=[], line=1)
         bytecode = encode_instruction(inst)
         
-        assert len(bytecode) == 3
+        # HLT has 0 operands = 1 byte
+        assert len(bytecode) == 1
         assert bytecode[0] == Opcode.HLT.value
     
     def test_encode_mov(self):
@@ -96,21 +97,17 @@ class TestEncodeInstruction:
         )
         bytecode = encode_instruction(inst)
         
+        # MOV has 2 operands = 5 bytes: [opcode] [type1] [value1] [type2] [value2]
+        assert len(bytecode) == 5
         assert bytecode[0] == Opcode.MOV.value
         
-        # Check first operand (R1)
-        op1 = bytecode[1]
-        op1_type = (op1 >> 6) & 0x03
-        op1_value = op1 & 0x3F
-        assert op1_type == 0x00  # REGISTER
-        assert op1_value == 0    # R1
+        # Check first operand (R1): type at byte 1, value at byte 2
+        assert bytecode[1] == 0x00  # REGISTER type
+        assert bytecode[2] == 0     # R1 value
         
-        # Check second operand (42)
-        op2 = bytecode[2]
-        op2_type = (op2 >> 6) & 0x03
-        op2_value = op2 & 0x3F
-        assert op2_type == 0x02  # CONSTANT
-        assert op2_value == 42
+        # Check second operand (42): type at byte 3, value at byte 4
+        assert bytecode[3] == 0x02  # CONSTANT type
+        assert bytecode[4] == 42    # value 42
     
     def test_encode_register_operand(self):
         """Test encoding register operand."""
@@ -125,8 +122,8 @@ class TestEncodeInstruction:
             )
             bytecode = encode_instruction(inst)
             
-            op1_value = bytecode[1] & 0x3F
-            assert op1_value == i
+            # Value is at byte 2
+            assert bytecode[2] == i
     
     def test_encode_address_operand(self):
         """Test encoding address operand."""
@@ -140,9 +137,24 @@ class TestEncodeInstruction:
         )
         bytecode = encode_instruction(inst)
         
-        op2 = bytecode[2]
-        op2_type = (op2 >> 6) & 0x03
-        assert op2_type == 0x01  # ADDRESS
+        # Second operand type at byte 3
+        assert bytecode[3] == 0x01  # ADDRESS type
+        assert bytecode[4] == 100   # address value
+    
+    def test_encode_large_constant(self):
+        """Test encoding constant with full 8-bit value (0-255)."""
+        inst = Instruction(
+            opcode='MOV',
+            operands=[
+                Operand(OperandType.REGISTER, 0, 'R1'),
+                Operand(OperandType.CONSTANT, 200, '200'),
+            ],
+            line=1
+        )
+        bytecode = encode_instruction(inst)
+        
+        # Full 8-bit value should be preserved
+        assert bytecode[4] == 200
 
 
 class TestDecodeInstruction:
@@ -150,7 +162,7 @@ class TestDecodeInstruction:
     
     def test_decode_hlt(self):
         """Test decoding HLT instruction."""
-        bytecode = bytes([Opcode.HLT.value, 0, 0])
+        bytecode = bytes([Opcode.HLT.value])
         inst = decode_instruction(bytecode, 0)
         
         assert inst.opcode == Opcode.HLT
@@ -158,26 +170,59 @@ class TestDecodeInstruction:
     
     def test_decode_mov(self):
         """Test decoding MOV instruction."""
-        # Encode MOV R1, 42
+        # Encode MOV R1, 42 with new format:
+        # [opcode] [type1] [value1] [type2] [value2]
         bytecode = bytes([
             Opcode.MOV.value,
-            0x00,  # R1 (type=00, value=0)
-            0x80 | 42,  # Constant 42 (type=10, value=42)
+            0x00,  # REGISTER type
+            0,     # R1 value
+            0x02,  # CONSTANT type
+            42,    # value 42
         ])
         inst = decode_instruction(bytecode, 0)
         
         assert inst.opcode == Opcode.MOV
+        assert inst.size == 5
         assert inst.operand1_type == OperandType.REGISTER
         assert inst.operand1_value == 0
         assert inst.operand2_type == OperandType.CONSTANT
         assert inst.operand2_value == 42
     
+    def test_decode_push(self):
+        """Test decoding PUSH instruction."""
+        # PUSH R2: [opcode] [type] [value]
+        bytecode = bytes([
+            Opcode.PUSH.value,
+            0x00,  # REGISTER type
+            1,     # R2 value
+        ])
+        inst = decode_instruction(bytecode, 0)
+        
+        assert inst.opcode == Opcode.PUSH
+        assert inst.size == 3
+        assert inst.operand1_type == OperandType.REGISTER
+        assert inst.operand1_value == 1
+    
     def test_decode_at_address(self):
         """Test decoding at specific address."""
-        bytecode = bytes([0, 0, 0, Opcode.HLT.value, 0, 0])
-        inst = decode_instruction(bytecode, 3)
+        # Put HLT at address 5
+        bytecode = bytes([0, 0, 0, 0, 0, Opcode.HLT.value])
+        inst = decode_instruction(bytecode, 5)
         
         assert inst.opcode == Opcode.HLT
+    
+    def test_decode_large_constant(self):
+        """Test decoding constant with full 8-bit value."""
+        bytecode = bytes([
+            Opcode.MOV.value,
+            0x00,  # REGISTER type
+            0,     # R1 value
+            0x02,  # CONSTANT type
+            200,   # value 200 (full 8-bit)
+        ])
+        inst = decode_instruction(bytecode, 0)
+        
+        assert inst.operand2_value == 200
 
 
 class TestEncodeDecodeRoundTrip:

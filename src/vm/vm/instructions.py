@@ -16,14 +16,20 @@ from ..common import (
 
 
 # Binary instruction format:
-# Byte 0: Opcode
-# Byte 1: Operand 1 type (2 bits) + value (6 bits)
-# Byte 2: Operand 2 type (2 bits) + value (6 bits)
 # 
-# Operand type encoding:
-# 00 = register (R1-R4 encoded in lower 2 bits of value)
-# 01 = memory address
-# 10 = constant
+# 0-operand instructions (1 byte):
+#   [OPCODE]
+#
+# 1-operand instructions (3 bytes):
+#   [OPCODE] [TYPE1] [VALUE1]
+#
+# 2-operand instructions (5 bytes):
+#   [OPCODE] [TYPE1] [VALUE1] [TYPE2] [VALUE2]
+#
+# Operand type encoding (1 byte):
+#   0x00 = register (R1-R4, value is register number 0-3)
+#   0x01 = memory address (0-255)
+#   0x02 = constant (0-255)
 
 
 @dataclass
@@ -72,9 +78,9 @@ def encode_instruction(instruction: InstructionData) -> bytes:
     Encode an instruction to bytes.
     
     Format:
-    - Byte 0: Opcode
-    - Byte 1: Operand 1 (type: 2 bits, value: 6 bits)
-    - Byte 2: Operand 2 (type: 2 bits, value: 6 bits) [optional]
+    - 0 operands: [OPCODE] (1 byte)
+    - 1 operand:  [OPCODE] [TYPE1] [VALUE1] (3 bytes)
+    - 2 operands: [OPCODE] [TYPE1] [VALUE1] [TYPE2] [VALUE2] (5 bytes)
     
     Args:
         instruction: The instruction to encode
@@ -91,20 +97,15 @@ def encode_instruction(instruction: InstructionData) -> bytes:
     if instruction.operands:
         op1 = instruction.operands[0]
         op1_type = encode_operand_type(op1.type)
-        op1_value = op1.value & 0x3F  # 6 bits
-        result.append((op1_type << 6) | op1_value)
+        result.append(op1_type)        # Type byte
+        result.append(op1.value)       # Value byte (full 8 bits, 0-255)
         
         # Second operand
         if len(instruction.operands) > 1:
             op2 = instruction.operands[1]
             op2_type = encode_operand_type(op2.type)
-            op2_value = op2.value & 0x3F  # 6 bits
-            result.append((op2_type << 6) | op2_value)
-        else:
-            result.append(0)  # No second operand
-    else:
-        result.append(0)  # No operands
-        result.append(0)
+            result.append(op2_type)    # Type byte
+            result.append(op2.value)   # Value byte (full 8 bits, 0-255)
     
     return bytes(result)
 
@@ -112,6 +113,11 @@ def encode_instruction(instruction: InstructionData) -> bytes:
 def decode_instruction(memory: bytes, address: int = 0) -> DecodedInstruction:
     """
     Decode an instruction from memory bytes.
+    
+    Format:
+    - 0 operands: [OPCODE] (1 byte)
+    - 1 operand:  [OPCODE] [TYPE1] [VALUE1] (3 bytes)
+    - 2 operands: [OPCODE] [TYPE1] [VALUE1] [TYPE2] [VALUE2] (5 bytes)
     
     Args:
         memory: Memory bytes
@@ -139,9 +145,9 @@ def decode_instruction(memory: bytes, address: int = 0) -> DecodedInstruction:
     if opcode in ZERO_OPERAND_OPS:
         size = 1
     elif opcode in ONE_OPERAND_OPS:
-        size = 2
+        size = 3  # 1 byte opcode + 1 byte type + 1 byte value
     else:
-        size = 3
+        size = 5  # 1 byte opcode + 2 * (1 byte type + 1 byte value)
     
     # Decode operands
     operand1_type = None
@@ -149,22 +155,15 @@ def decode_instruction(memory: bytes, address: int = 0) -> DecodedInstruction:
     operand2_type = None
     operand2_value = None
     
-    if size >= 2 and address + 1 < len(memory):
-        op1_byte = memory[address + 1]
-        operand1_type = decode_operand_type((op1_byte >> 6) & 0x03)
-        operand1_value = op1_byte & 0x3F
-        
-        # For registers, the value is the register number
-        if operand1_type == OperandType.REGISTER:
-            operand1_value = operand1_value & 0x03  # Only lower 2 bits for register
-    
+    # First operand: type at address+1, value at address+2
     if size >= 3 and address + 2 < len(memory):
-        op2_byte = memory[address + 2]
-        operand2_type = decode_operand_type((op2_byte >> 6) & 0x03)
-        operand2_value = op2_byte & 0x3F
-        
-        if operand2_type == OperandType.REGISTER:
-            operand2_value = operand2_value & 0x03
+        operand1_type = decode_operand_type(memory[address + 1])
+        operand1_value = memory[address + 2]
+    
+    # Second operand: type at address+3, value at address+4
+    if size >= 5 and address + 4 < len(memory):
+        operand2_type = decode_operand_type(memory[address + 3])
+        operand2_value = memory[address + 4]
     
     return DecodedInstruction(
         opcode=opcode,

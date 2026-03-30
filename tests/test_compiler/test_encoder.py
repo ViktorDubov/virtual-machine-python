@@ -40,20 +40,14 @@ class TestEncoder:
         # Check opcode
         assert bytecode[0] == Opcode.MOV.value
         
-        # Check first operand (R1)
-        # Type: REGISTER (0x00) in bits 7-6, value in bits 5-0
-        op1 = bytecode[1]
-        op1_type = (op1 >> 6) & 0x03
-        op1_value = op1 & 0x3F
-        assert op1_type == 0x00  # REGISTER
-        assert op1_value == 0    # R1 = 0
+        # New format: [opcode] [type1] [value1] [type2] [value2]
+        # Check first operand (R1): type at byte 1, value at byte 2
+        assert bytecode[1] == 0x00  # REGISTER type
+        assert bytecode[2] == 0     # R1 value
         
-        # Check second operand (42)
-        op2 = bytecode[2]
-        op2_type = (op2 >> 6) & 0x03
-        op2_value = op2 & 0x3F
-        assert op2_type == 0x02  # CONSTANT
-        assert op2_value == 42
+        # Check second operand (42): type at byte 3, value at byte 4
+        assert bytecode[3] == 0x02  # CONSTANT type
+        assert bytecode[4] == 42    # value 42
     
     def test_add_instruction(self):
         """Test encoding ADD instruction."""
@@ -72,48 +66,43 @@ class TestEncoder:
         bytecode = compile_source(source)
         
         # Check opcodes
+        # New format: MOV with 2 operands = 5 bytes
         assert bytecode[0] == Opcode.MOV.value
-        # MOV is 3 bytes, so next instruction at byte 3
-        assert bytecode[3] == Opcode.MOV.value
-        # Next at byte 6
-        assert bytecode[6] == Opcode.ADD.value
-        # Next at byte 9
-        assert bytecode[9] == Opcode.HLT.value
+        assert bytecode[5] == Opcode.MOV.value   # Second MOV at byte 5
+        assert bytecode[10] == Opcode.ADD.value  # ADD at byte 10
+        assert bytecode[15] == Opcode.HLT.value  # HLT at byte 15 (1 byte)
     
     def test_address_operand(self):
         """Test encoding address operand."""
         bytecode = compile_source("MOV R1, [100]")
         
-        # Check second operand is address
-        op2 = bytecode[2]
-        op2_type = (op2 >> 6) & 0x03
-        assert op2_type == 0x01  # ADDRESS
+        # New format: [opcode] [type1] [value1] [type2] [value2]
+        # Check second operand is address at byte 3
+        assert bytecode[3] == 0x01  # ADDRESS type
+        assert bytecode[4] == 100   # address value
     
     def test_hex_values(self):
         """Test encoding hexadecimal values."""
         bytecode = compile_source("MOV R1, 0xFF")
         
-        op2 = bytecode[2]
-        op2_value = op2 & 0x3F
-        # Note: 0xFF = 255, but only 6 bits stored (0-63)
-        # Higher values may need special handling
-        assert op2_value == 63  # 255 & 0x3F
+        # New format: value at byte 4
+        # 0xFF = 255, full 8-bit value now supported
+        assert bytecode[4] == 255
     
     def test_binary_values(self):
         """Test encoding binary values."""
         bytecode = compile_source("MOV R1, 0b1010")
         
-        op2 = bytecode[2]
-        op2_value = op2 & 0x3F
-        assert op2_value == 10
+        # New format: value at byte 4
+        assert bytecode[4] == 10
     
     def test_all_registers(self):
         """Test encoding all registers."""
         for i, reg in enumerate(['R1', 'R2', 'R3', 'R4']):
             bytecode = compile_source(f"MOV {reg}, 0")
-            op1 = bytecode[1]
-            op1_value = op1 & 0x03  # Only 2 bits for register
-            assert op1_value == i
+            # New format: type at byte 1, value at byte 2
+            assert bytecode[1] == 0x00  # REGISTER type
+            assert bytecode[2] == i     # register number
     
     def test_arithmetic_instructions(self):
         """Test encoding arithmetic instructions."""
@@ -177,6 +166,7 @@ class TestEncoder:
         bytecode = compile_source(source)
         
         assert bytecode[0] == Opcode.CALL.value
+        # CALL with 1 operand = 3 bytes, HLT = 1 byte
         # RET is at subroutine label (after CALL(3) + HLT(1) = 4 bytes)
         assert bytecode[4] == Opcode.RET.value
     
@@ -189,7 +179,8 @@ class TestEncoder:
         bytecode = compile_source(source)
         
         assert bytecode[0] == Opcode.PUSH.value
-        assert bytecode[2] == Opcode.POP.value  # PUSH is 2 bytes
+        # PUSH with 1 operand = 3 bytes
+        assert bytecode[3] == Opcode.POP.value
     
     def test_bytecode_size(self):
         """Test that bytecode is always 256 bytes."""

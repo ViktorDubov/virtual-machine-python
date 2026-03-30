@@ -47,10 +47,13 @@ class TestVirtualMachine:
         
         # MOV R1, 42
         # HLT
+        # New format: [opcode] [type1] [value1] [type2] [value2]
         program = bytes([
             Opcode.MOV.value,
-            0x00,  # R1
-            0x80 | 42,  # 42
+            0x00,  # REGISTER type
+            0,     # R1 value
+            0x02,  # CONSTANT type
+            42,    # value 42
             Opcode.HLT.value,
         ])
         vm.load_program(program)
@@ -67,11 +70,12 @@ class TestVirtualMachine:
         # MOV R2, 20
         # ADD R1, R2
         # HLT
+        # New format: [opcode] [type1] [value1] [type2] [value2]
         program = bytes([
-            Opcode.MOV.value, 0x00, 0x80 | 10,  # MOV R1, 10
-            Opcode.MOV.value, 0x01, 0x80 | 20,  # MOV R2, 20
-            Opcode.ADD.value, 0x00, 0x01,        # ADD R1, R2
-            Opcode.HLT.value,
+            Opcode.MOV.value, 0x00, 0, 0x02, 10,  # MOV R1, 10 (5 bytes)
+            Opcode.MOV.value, 0x00, 1, 0x02, 20,  # MOV R2, 20 (5 bytes)
+            Opcode.ADD.value, 0x00, 0, 0x00, 1,   # ADD R1, R2 (5 bytes)
+            Opcode.HLT.value,                      # HLT (1 byte)
         ])
         vm.load_program(program)
         vm.run()
@@ -86,8 +90,8 @@ class TestVirtualMachine:
         # MOV R1, 42
         # HLT
         program = bytes([
-            Opcode.MOV.value, 0x00, 0x80 | 42,
-            Opcode.HLT.value,
+            Opcode.MOV.value, 0x00, 0, 0x02, 42,  # MOV R1, 42 (5 bytes)
+            Opcode.HLT.value,                      # HLT (1 byte)
         ])
         vm.load_program(program)
         
@@ -105,7 +109,7 @@ class TestVirtualMachine:
         vm = VirtualMachine()
         
         program = bytes([
-            Opcode.MOV.value, 0x00, 0x80 | 42,
+            Opcode.MOV.value, 0x00, 0, 0x02, 42,  # MOV R1, 42
             Opcode.HLT.value,
         ])
         vm.load_program(program)
@@ -123,7 +127,7 @@ class TestVirtualMachine:
         vm = VirtualMachine()
         
         program = bytes([
-            Opcode.MOV.value, 0x00, 0x80 | 42,
+            Opcode.MOV.value, 0x00, 0, 0x02, 42,  # MOV R1, 42
             Opcode.HLT.value,
         ])
         vm.load_program(program)
@@ -143,8 +147,9 @@ class TestVirtualMachine:
         vm = VirtualMachine()
         
         # Infinite loop: JMP 0
+        # New format: [opcode] [type] [value]
         program = bytes([
-            Opcode.JMP.value, 0x00,  # JMP 0
+            Opcode.JMP.value, 0x02, 0,  # JMP 0 (3 bytes)
         ])
         vm.load_program(program)
         vm.run(max_instructions=100)
@@ -165,8 +170,9 @@ class TestRunBytecode:
     
     def test_mov_program(self):
         """Test running MOV program."""
+        # New format: [opcode] [type1] [value1] [type2] [value2]
         program = bytes([
-            Opcode.MOV.value, 0x00, 0x80 | 42,
+            Opcode.MOV.value, 0x00, 0, 0x02, 42,  # MOV R1, 42
             Opcode.HLT.value,
         ])
         state = run_bytecode(program)
@@ -186,11 +192,12 @@ class TestVirtualMachinePrograms:
         # ADD R1, 5
         # SUB R1, 3
         # HLT
+        # New format: [opcode] [type1] [value1] [type2] [value2]
         program = bytes([
-            Opcode.MOV.value, 0x00, 0x80 | 10,
-            Opcode.ADD.value, 0x00, 0x80 | 5,
-            Opcode.SUB.value, 0x00, 0x80 | 3,
-            Opcode.HLT.value,
+            Opcode.MOV.value, 0x00, 0, 0x02, 10,  # MOV R1, 10 (5 bytes)
+            Opcode.ADD.value, 0x00, 0, 0x02, 5,   # ADD R1, 5 (5 bytes)
+            Opcode.SUB.value, 0x00, 0, 0x02, 3,   # SUB R1, 3 (5 bytes)
+            Opcode.HLT.value,                      # HLT (1 byte)
         ])
         vm.load_program(program)
         vm.run()
@@ -207,16 +214,17 @@ class TestVirtualMachinePrograms:
         # ADD R1, R2
         # ADD R2, 1
         # CMP R2, 6
-        # JL loop     ; jump to byte 6
+        # JL loop     ; jump to byte 10
         # HLT
+        # New format: 2 operands = 5 bytes, 1 operand = 3 bytes
         program = bytes([
-            Opcode.MOV.value, 0x00, 0x80 | 0,   # 0: MOV R1, 0
-            Opcode.MOV.value, 0x01, 0x80 | 1,   # 3: MOV R2, 1
-            Opcode.ADD.value, 0x00, 0x01,        # 6: ADD R1, R2 (loop)
-            Opcode.ADD.value, 0x01, 0x80 | 1,   # 9: ADD R2, 1
-            Opcode.CMP.value, 0x01, 0x80 | 6,   # 12: CMP R2, 6
-            Opcode.JL.value, 0x06,              # 15: JL 6
-            Opcode.HLT.value,                    # 17: HLT
+            Opcode.MOV.value, 0x00, 0, 0x02, 0,   # 0: MOV R1, 0 (5 bytes)
+            Opcode.MOV.value, 0x00, 1, 0x02, 1,   # 5: MOV R2, 1 (5 bytes)
+            Opcode.ADD.value, 0x00, 0, 0x00, 1,   # 10: ADD R1, R2 (loop, 5 bytes)
+            Opcode.ADD.value, 0x00, 1, 0x02, 1,   # 15: ADD R2, 1 (5 bytes)
+            Opcode.CMP.value, 0x00, 1, 0x02, 6,   # 20: CMP R2, 6 (5 bytes)
+            Opcode.JL.value, 0x02, 10,            # 25: JL 10 (3 bytes)
+            Opcode.HLT.value,                      # 28: HLT (1 byte)
         ])
         vm.load_program(program)
         vm.run()
@@ -232,12 +240,13 @@ class TestVirtualMachinePrograms:
         # MOV R1, 0
         # POP R1
         # HLT
+        # New format: 2 operands = 5 bytes, 1 operand = 3 bytes
         program = bytes([
-            Opcode.MOV.value, 0x00, 0x80 | 42,
-            Opcode.PUSH.value, 0x00,
-            Opcode.MOV.value, 0x00, 0x80 | 0,
-            Opcode.POP.value, 0x00,
-            Opcode.HLT.value,
+            Opcode.MOV.value, 0x00, 0, 0x02, 42,  # MOV R1, 42 (5 bytes)
+            Opcode.PUSH.value, 0x00, 0,           # PUSH R1 (3 bytes)
+            Opcode.MOV.value, 0x00, 0, 0x02, 0,   # MOV R1, 0 (5 bytes)
+            Opcode.POP.value, 0x00, 0,            # POP R1 (3 bytes)
+            Opcode.HLT.value,                      # HLT (1 byte)
         ])
         vm.load_program(program)
         vm.run()

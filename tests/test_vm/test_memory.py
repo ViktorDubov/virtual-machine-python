@@ -124,6 +124,7 @@ class TestMemory:
         
         dump = mem.dump(0, 8)
         
+        # dump returns lowercase hex
         assert '01' in dump
         assert '02' in dump
         assert '08' in dump
@@ -137,7 +138,7 @@ class TestMemory:
         
         dump = mem.dump(5, 10)
         
-        # Should contain values 5-9
+        # Should contain values 5-9 (lowercase hex)
         assert '05' in dump
     
     def test_memory_size(self):

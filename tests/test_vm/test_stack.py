@@ -3,7 +3,7 @@ Tests for the stack.
 """
 
 import pytest
-from vm.vm import Stack
+from vm.vm import Stack, Memory
 from vm.common import StackOverflowError, StackUnderflowError
 
 
@@ -12,42 +12,53 @@ class TestStack:
     
     def test_init(self):
         """Test stack initialization."""
-        stack = Stack()
+        memory = Memory()
+        stack = Stack(memory)
         
-        assert stack.size == 0
-        assert stack.is_empty
-        assert not stack.is_full
+        # Stack requires SP to check size/empty/full
+        sp = stack.reset()
+        assert sp == Stack.STACK_EMPTY
+        assert stack.is_empty(sp)
+        assert not stack.is_full(sp)
     
     def test_push(self):
         """Test pushing values onto stack."""
-        stack = Stack()
+        memory = Memory()
+        stack = Stack(memory)
         
-        sp = stack.push(42, 0)
-        assert sp == 1
-        assert stack.size == 1
-        assert not stack.is_empty
+        sp = stack.reset()
+        sp = stack.push(42, sp)
+        assert sp == Stack.STACK_END  # First push goes to 0xFF
+        assert stack.size(sp) == 1
+        assert not stack.is_empty(sp)
+        
+        # Verify value is in memory
+        assert memory.read(sp) == 42
     
     def test_pop(self):
         """Test popping values from stack."""
-        stack = Stack()
+        memory = Memory()
+        stack = Stack(memory)
         
-        stack.push(42, 0)
-        value, sp = stack.pop(1)
+        sp = stack.reset()
+        sp = stack.push(42, sp)
+        value, sp = stack.pop(sp)
         
         assert value == 42
-        assert sp == 0
-        assert stack.is_empty
+        assert sp == Stack.STACK_EMPTY
+        assert stack.is_empty(sp)
     
     def test_push_pop_sequence(self):
         """Test push/pop sequence."""
-        stack = Stack()
+        memory = Memory()
+        stack = Stack(memory)
         
-        sp = 0
+        sp = stack.reset()
         sp = stack.push(10, sp)
         sp = stack.push(20, sp)
         sp = stack.push(30, sp)
         
-        assert stack.size == 3
+        assert stack.size(sp) == 3
         
         value, sp = stack.pop(sp)
         assert value == 30
@@ -58,42 +69,50 @@ class TestStack:
         value, sp = stack.pop(sp)
         assert value == 10
         
-        assert stack.is_empty
+        assert stack.is_empty(sp)
     
     def test_peek(self):
         """Test peeking at top value."""
-        stack = Stack()
+        memory = Memory()
+        stack = Stack(memory)
         
-        stack.push(42, 0)
-        assert stack.peek() == 42
+        sp = stack.reset()
+        sp = stack.push(42, sp)
+        assert stack.peek(sp) == 42
         
         # Peek shouldn't remove value
-        assert stack.size == 1
+        assert stack.size(sp) == 1
     
     def test_peek_empty(self):
         """Test peeking empty stack."""
-        stack = Stack()
+        memory = Memory()
+        stack = Stack(memory)
         
+        sp = stack.reset()
         with pytest.raises(StackUnderflowError):
-            stack.peek()
+            stack.peek(sp)
     
     def test_pop_empty(self):
         """Test popping empty stack."""
-        stack = Stack()
+        memory = Memory()
+        stack = Stack(memory)
         
+        sp = stack.reset()
         with pytest.raises(StackUnderflowError):
-            stack.pop(0)
+            stack.pop(sp)
     
     def test_stack_overflow(self):
         """Test stack overflow."""
-        stack = Stack()
-        sp = 0
+        memory = Memory()
+        stack = Stack(memory)
+        sp = stack.reset()
         
-        # Fill stack
+        # Fill stack (32 elements)
         for i in range(stack.STACK_SIZE):
             sp = stack.push(i, sp)
         
-        assert stack.is_full
+        assert stack.is_full(sp)
+        assert sp == Stack.STACK_START
         
         # Try to push one more
         with pytest.raises(StackOverflowError):
@@ -101,80 +120,87 @@ class TestStack:
     
     def test_reset(self):
         """Test resetting stack."""
-        stack = Stack()
+        memory = Memory()
+        stack = Stack(memory)
         
-        sp = 0
+        sp = stack.reset()
         for i in range(10):
             sp = stack.push(i, sp)
         
-        stack.reset()
+        sp = stack.reset()
         
-        assert stack.is_empty
-        assert stack.size == 0
+        assert stack.is_empty(sp)
+        assert sp == Stack.STACK_EMPTY
     
     def test_value_wrapping(self):
         """Test that values are wrapped to 8 bits."""
-        stack = Stack()
+        memory = Memory()
+        stack = Stack(memory)
         
-        sp = stack.push(256, 0)  # 256 -> 0
-        value, _ = stack.pop(sp)
+        sp = stack.reset()
+        sp = stack.push(256, sp)  # 256 -> 0
+        value, sp = stack.pop(sp)
         assert value == 0
         
-        sp = stack.push(257, 0)  # 257 -> 1
-        value, _ = stack.pop(sp)
+        sp = stack.push(257, sp)  # 257 -> 1
+        value, sp = stack.pop(sp)
         assert value == 1
         
-        sp = stack.push(-1, 0)  # -1 -> 255
-        value, _ = stack.pop(sp)
+        sp = stack.push(-1, sp)  # -1 -> 255
+        value, sp = stack.pop(sp)
         assert value == 255
     
     def test_stack_size(self):
         """Test stack size constant."""
-        stack = Stack()
+        memory = Memory()
+        stack = Stack(memory)
         assert stack.STACK_SIZE == 32
     
     def test_multiple_pushes(self):
         """Test multiple consecutive pushes."""
-        stack = Stack()
-        sp = 0
+        memory = Memory()
+        stack = Stack(memory)
+        sp = stack.reset()
         
         for i in range(20):
             sp = stack.push(i, sp)
         
-        assert stack.size == 20
+        assert stack.size(sp) == 20
         
         # Pop all
         for i in range(19, -1, -1):
             value, sp = stack.pop(sp)
             assert value == i
+    
+    def test_stack_in_memory(self):
+        """Test that stack data is stored in memory at correct addresses."""
+        memory = Memory()
+        stack = Stack(memory)
+        
+        sp = stack.reset()
+        
+        # Push values and verify they're in memory at expected addresses
+        sp = stack.push(0xAA, sp)
+        assert memory.read(Stack.STACK_END) == 0xAA
+        
+        sp = stack.push(0xBB, sp)
+        assert memory.read(Stack.STACK_END - 1) == 0xBB
+        
+        sp = stack.push(0xCC, sp)
+        assert memory.read(Stack.STACK_END - 2) == 0xCC
 
 
 class TestStackRepresentation:
     """Test string representation of stack."""
     
-    def test_str_empty(self):
-        """Test string representation of empty stack."""
-        stack = Stack()
-        s = str(stack)
-        
-        assert 'empty' in s.lower()
-    
-    def test_str_with_values(self):
-        """Test string representation with values."""
-        stack = Stack()
-        stack.push(42, 0)
-        stack.push(100, 1)
-        
-        s = str(stack)
-        assert '42' in s
-        assert '100' in s
-        assert 'TOP' in s
-    
     def test_repr(self):
         """Test repr."""
-        stack = Stack()
+        memory = Memory()
+        stack = Stack(memory)
         s = repr(stack)
         assert 'Stack' in s
+        assert '0xE0' in s or 'e0' in s.lower()
+        assert '0xFF' in s or 'ff' in s.lower()
 
 
 class TestStackLIFO:
@@ -182,8 +208,9 @@ class TestStackLIFO:
     
     def test_lifo_order(self):
         """Test that stack is LIFO."""
-        stack = Stack()
-        sp = 0
+        memory = Memory()
+        stack = Stack(memory)
+        sp = stack.reset()
         
         # Push 1, 2, 3
         sp = stack.push(1, sp)

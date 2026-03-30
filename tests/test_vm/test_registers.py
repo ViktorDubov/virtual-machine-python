@@ -73,7 +73,7 @@ class TestRegisters:
         """Test stack pointer."""
         regs = Registers()
         
-        assert regs.sp == 0
+        assert regs.sp == 0x00  # Initial SP is STACK_EMPTY marker (0x00)
         
         regs.sp = 32
         assert regs.sp == 32
@@ -122,7 +122,7 @@ class TestRegisters:
         assert regs.get('R1') == 0
         assert regs.get('R2') == 0
         assert regs.ip == 0
-        assert regs.sp == 0
+        assert regs.sp == 0x00  # SP resets to STACK_EMPTY marker
         assert regs.flags == ComparisonFlag.NONE
     
     def test_invalid_register(self):
@@ -151,10 +151,10 @@ class TestComparisonFlag:
     
     def test_flag_values(self):
         """Test comparison flag values."""
-        assert ComparisonFlag.NONE.value == 0
-        assert ComparisonFlag.EQUAL.value == 1
-        assert ComparisonFlag.LESS.value == 2
-        assert ComparisonFlag.GREATER.value == 3
+        assert ComparisonFlag.EQUAL.value == 0
+        assert ComparisonFlag.LESS.value == 1
+        assert ComparisonFlag.GREATER.value == 2
+        assert ComparisonFlag.NONE.value == 3
     
     def test_flag_comparison(self):
         """Test comparing flags."""

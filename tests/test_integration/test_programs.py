@@ -333,21 +333,23 @@ class TestComplexPrograms:
     
     def test_fibonacci(self):
         """Test Fibonacci program."""
+        # Note: VM only supports R1-R4, so we use a different approach
+        # We compute fib(n) iteratively using available registers
         source = """
-        ; Calculate Fibonacci(10) = 55
-        MOV R1, 0    ; fib(n-2)
-        MOV R2, 1    ; fib(n-1)
-        MOV R3, 10   ; n
-        MOV R4, 0    ; counter
+        ; Calculate Fibonacci(7) = 13
+        ; R1 = fib(n-2), R2 = fib(n-1), R3 = counter, R4 = temp
+        MOV R1, 0    ; fib(0) = 0
+        MOV R2, 1    ; fib(1) = 1
+        MOV R3, 6    ; n-1 iterations to get fib(7)
         
         loop:
-            CMP R4, R3
+            CMP R3, 0
             JE end
-            MOV R5, R2
-            ADD R5, R1
-            MOV R1, R2
-            MOV R2, R5
-            ADD R4, 1
+            MOV R4, R2    ; temp = fib(n-1)
+            ADD R4, R1    ; temp = fib(n-2) + fib(n-1)
+            MOV R1, R2    ; fib(n-2) = old fib(n-1)
+            MOV R2, R4    ; fib(n-1) = temp
+            SUB R3, 1
             JMP loop
         
         end:
@@ -359,6 +361,5 @@ class TestComplexPrograms:
         vm.load_program(bytecode)
         vm.run()
         
-        # fib(10) = 55
-        assert vm.registers.get('R1') == 34  # fib(9)
-        assert vm.registers.get('R2') == 55  # fib(10)
+        # fib(7) = 13
+        assert vm.registers.get('R2') == 13

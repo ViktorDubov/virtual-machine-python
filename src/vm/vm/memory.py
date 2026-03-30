@@ -13,10 +13,9 @@ from ..common import (
 
 class Memory:
     """
-    Manages the virtual machine's RAM (256 bytes).
+    Memory for the virtual machine.
     
-    Memory is byte-addressable (0-255).
-    Each byte can hold a value from 0 to 255.
+    Provides 256 bytes of addressable memory with bounds checking.
     """
     
     def __init__(self):
@@ -31,12 +30,13 @@ class Memory:
             address: Memory address (0-255)
             
         Returns:
-            The byte value at the address
+            Value at address (0-255)
             
         Raises:
             MemoryOutOfBoundsError: If address is out of range
         """
-        self._validate_address(address)
+        if not 0 <= address < MEMORY_SIZE:
+            raise MemoryOutOfBoundsError(address)
         return self._memory[address]
     
     def write(self, address: int, value: int) -> None:
@@ -45,18 +45,14 @@ class Memory:
         
         Args:
             address: Memory address (0-255)
-            value: Value to write (0-255)
+            value: Value to write (0-255, wraps)
             
         Raises:
             MemoryOutOfBoundsError: If address is out of range
         """
-        self._validate_address(address)
-        self._memory[address] = value & 0xFF
-    
-    def _validate_address(self, address: int) -> None:
-        """Validate that address is within bounds."""
-        if not isinstance(address, int) or address < 0 or address >= MEMORY_SIZE:
+        if not 0 <= address < MEMORY_SIZE:
             raise MemoryOutOfBoundsError(address)
+        self._memory[address] = value & 0xFF
     
     def reset(self) -> None:
         """Reset all memory to zeros."""
@@ -71,29 +67,32 @@ class Memory:
             start: Starting address (default 0)
             
         Raises:
-            MemoryOutOfBoundsError: If program doesn't fit in memory
+            MemoryOutOfBoundsError: If program doesn't fit
         """
-        if start < 0 or start >= MEMORY_SIZE:
-            raise MemoryOutOfBoundsError(start)
-        if start + len(program) > MEMORY_SIZE:
-            raise MemoryOutOfBoundsError(start + len(program))
+        # Clear memory first
+        self.reset()
         
+        # Load program
         for i, byte in enumerate(program):
+            if start + i >= MEMORY_SIZE:
+                break
             self._memory[start + i] = byte
     
-    def dump(self, start: int = 0, length: int = MEMORY_SIZE) -> bytes:
+    def dump(self, start: int = 0, length: int = 16) -> str:
         """
-        Dump memory contents as bytes.
+        Dump memory as hex string.
         
         Args:
             start: Starting address
             length: Number of bytes to dump
             
         Returns:
-            Bytes from memory
+            Hex string of memory contents
         """
-        end = min(start + length, MEMORY_SIZE)
-        return bytes(self._memory[start:end])
+        result = []
+        for i in range(start, min(start + length, MEMORY_SIZE)):
+            result.append(f'{self._memory[i]:02x}')
+        return ' '.join(result)
     
     def __getitem__(self, address: int) -> int:
         """Allow bracket access for reading."""

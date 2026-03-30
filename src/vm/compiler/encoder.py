@@ -78,18 +78,30 @@ class Encoder:
             address += self._get_instruction_size(opcode)
     
     def _get_instruction_size(self, opcode: Opcode) -> int:
-        """Get the size of an instruction in bytes."""
+        """Get the size of an instruction in bytes.
+        
+        Format:
+        - 0 operands: 1 byte (opcode only)
+        - 1 operand:  3 bytes (opcode + type + value)
+        - 2 operands: 5 bytes (opcode + type1 + value1 + type2 + value2)
+        """
         from ..common import ZERO_OPERAND_OPS, ONE_OPERAND_OPS
         
         if opcode in ZERO_OPERAND_OPS:
             return 1
         elif opcode in ONE_OPERAND_OPS:
-            return 2
+            return 3  # 1 byte opcode + 1 byte type + 1 byte value
         else:
-            return 3
+            return 5  # 1 byte opcode + 2 * (1 byte type + 1 byte value)
     
     def _encode_instruction(self, instruction: ParsedInstruction) -> None:
-        """Encode a single instruction."""
+        """Encode a single instruction.
+        
+        Format:
+        - 0 operands: [OPCODE] (1 byte)
+        - 1 operand:  [OPCODE] [TYPE1] [VALUE1] (3 bytes)
+        - 2 operands: [OPCODE] [TYPE1] [VALUE1] [TYPE2] [VALUE2] (5 bytes)
+        """
         opcode = Opcode[instruction.opcode]
         
         # Opcode byte
@@ -98,46 +110,35 @@ class Encoder:
         # Encode operands
         operands = instruction.operands
         
+        # Each operand takes 2 bytes: type byte + value byte
         if len(operands) >= 1:
             self._encode_operand(operands[0])
-        else:
-            self._bytecode.append(0)
         
         if len(operands) >= 2:
             self._encode_operand(operands[1])
-        elif len(operands) == 1 and opcode not in self._get_one_operand_ops():
-            self._bytecode.append(0)
-    
-    def _get_one_operand_ops(self) -> set:
-        """Get opcodes that have exactly one operand."""
-        return {
-            Opcode.MUL, Opcode.DIV, Opcode.NOT,
-            Opcode.JMP, Opcode.JE, Opcode.JL, Opcode.JG,
-            Opcode.CALL, Opcode.PUSH, Opcode.POP
-        }
     
     def _encode_operand(self, operand) -> None:
-        """Encode an operand to a byte."""
+        """Encode an operand to 2 bytes: type byte and value byte.
+        
+        Type encoding:
+        - 0x00 = REGISTER (value is register number 0-3)
+        - 0x01 = ADDRESS (value is memory address 0-255)
+        - 0x02 = CONSTANT (value is constant 0-255)
+        """
         operand_type = operand.type
         value = operand.value
         
-        # Encode type (2 bits) and value (6 bits)
+        # Encode type as a full byte
         if operand_type == OperandType.REGISTER:
-            type_bits = 0x00
-            # Register number is 0-3
+            type_byte = 0x00
         elif operand_type == OperandType.ADDRESS:
-            type_bits = 0x01
-            # Address is 0-63 (6 bits max, larger addresses need different handling)
-            if value > 63:
-                # For larger addresses, we use full byte in operand encoding
-                pass
+            type_byte = 0x01
         else:  # CONSTANT
-            type_bits = 0x02
-            # Constant value is 0-63 (6 bits max)
+            type_byte = 0x02
         
-        # Combine type and value
-        encoded = (type_bits << 6) | (value & 0x3F)
-        self._bytecode.append(encoded)
+        # Add type byte and value byte (full 8 bits, 0-255)
+        self._bytecode.append(type_byte)
+        self._bytecode.append(value)
     
     @property
     def bytecode(self) -> bytes:
@@ -174,6 +175,6 @@ def compile_file(filepath: str) -> bytes:
     Returns:
         Compiled bytecode (256 bytes)
     """
-    with open(filepath, 'r') as f:
+    with open(filepath, 'r', encoding='utf-8') as f:
         source = f.read()
     return compile_source(source)

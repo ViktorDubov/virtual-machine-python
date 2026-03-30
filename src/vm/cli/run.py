@@ -96,14 +96,21 @@ def main():
             
             if vm.halted:
                 print("Program halted successfully.")
+            elif not vm.running:
+                print("Program ended (reached end of code without HLT).")
+            
+            # Print final register values when program terminated
+            if vm.halted or not vm.running:
+                print("\n=== Register Values ===")
+                for name, value in vm.registers.get_all().items():
+                    print(f"  {name} = {value} (0x{value:02X})")
             else:
                 print("Warning: Maximum instruction limit reached.")
         
-        # Print final register values
-        if args.verbose:
-            print("\n=== Register Values ===")
-            for name, value in vm.registers.get_all().items():
-                print(f"  {name} = {value} (0x{value:02X})")
+        # Print final register values in verbose mode (additional details)
+        if args.verbose and vm.halted:
+            print("\n=== Memory Dump (first 64 bytes) ===")
+            print(vm.memory.dump(0, 64))
         
     except VMError as e:
         print(f"Runtime error: {e}", file=sys.stderr)

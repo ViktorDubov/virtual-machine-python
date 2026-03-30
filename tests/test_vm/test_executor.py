@@ -22,7 +22,7 @@ class TestExecutor:
         """Create an executor instance."""
         registers = Registers()
         memory = Memory()
-        stack = Stack()
+        stack = Stack(memory)
         return Executor(registers, memory, stack)
     
     def test_init(self, executor):
@@ -51,7 +51,7 @@ class TestMovInstruction:
     def executor(self):
         registers = Registers()
         memory = Memory()
-        stack = Stack()
+        stack = Stack(memory)
         return Executor(registers, memory, stack)
     
     def test_mov_constant_to_register(self, executor):
@@ -92,7 +92,7 @@ class TestArithmeticInstructions:
     def executor(self):
         registers = Registers()
         memory = Memory()
-        stack = Stack()
+        stack = Stack(memory)
         return Executor(registers, memory, stack)
     
     def test_add(self, executor):
@@ -201,7 +201,7 @@ class TestBitwiseInstructions:
     def executor(self):
         registers = Registers()
         memory = Memory()
-        stack = Stack()
+        stack = Stack(memory)
         return Executor(registers, memory, stack)
     
     def test_and(self, executor):
@@ -279,7 +279,7 @@ class TestShiftInstructions:
     def executor(self):
         registers = Registers()
         memory = Memory()
-        stack = Stack()
+        stack = Stack(memory)
         return Executor(registers, memory, stack)
     
     def test_shl(self, executor):
@@ -322,7 +322,7 @@ class TestComparisonInstruction:
     def executor(self):
         registers = Registers()
         memory = Memory()
-        stack = Stack()
+        stack = Stack(memory)
         return Executor(registers, memory, stack)
     
     def test_cmp_equal(self, executor):
@@ -381,7 +381,7 @@ class TestJumpInstructions:
     def executor(self):
         registers = Registers()
         memory = Memory()
-        stack = Stack()
+        stack = Stack(memory)
         return Executor(registers, memory, stack)
     
     def test_jmp(self, executor):
@@ -439,8 +439,11 @@ class TestStackInstructions:
     def executor(self):
         registers = Registers()
         memory = Memory()
-        stack = Stack()
-        return Executor(registers, memory, stack)
+        stack = Stack(memory)
+        sp = stack.reset()
+        executor = Executor(registers, memory, stack)
+        executor.registers.sp = sp
+        return executor
     
     def test_push(self, executor):
         """Test PUSH instruction."""
@@ -456,13 +459,12 @@ class TestStackInstructions:
         )
         
         executor.execute(instruction)
-        assert executor.stack.size == 1
-        assert executor.stack.peek() == 42
+        assert executor.stack.size(executor.registers.sp) == 1
+        assert executor.stack.peek(executor.registers.sp) == 42
     
     def test_pop(self, executor):
         """Test POP instruction."""
-        executor.stack.push(100, 0)
-        executor.registers.sp = 1
+        executor.registers.sp = executor.stack.push(100, executor.registers.sp)
         
         instruction = DecodedInstruction(
             opcode=Opcode.POP,
@@ -475,4 +477,4 @@ class TestStackInstructions:
         
         executor.execute(instruction)
         assert executor.registers.get('R1') == 100
-        assert executor.stack.is_empty
+        assert executor.stack.is_empty(executor.registers.sp)

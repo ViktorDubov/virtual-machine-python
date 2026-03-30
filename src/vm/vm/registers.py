@@ -10,6 +10,7 @@ from ..common import (
     InvalidRegisterError,
     ComparisonFlag,
 )
+from .stack import Stack  # For STACK_END constant
 
 
 class Registers:
@@ -31,7 +32,7 @@ class Registers:
             'R1': 0, 'R2': 0, 'R3': 0, 'R4': 0,
         }
         self._ip: int = 0
-        self._sp: int = 0
+        self._sp: int = Stack.STACK_EMPTY  # SP starts at 0x00 (empty stack marker)
         self._flags: ComparisonFlag = ComparisonFlag.NONE
     
     def get(self, name: str) -> int:
@@ -86,7 +87,7 @@ class Registers:
         for reg in self._registers:
             self._registers[reg] = 0
         self._ip = 0
-        self._sp = 0
+        self._sp = Stack.STACK_EMPTY  # SP starts at 0x00 (empty stack marker)
         self._flags = ComparisonFlag.NONE
     
     def get_all(self) -> Dict[str, int]:

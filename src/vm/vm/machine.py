@@ -23,7 +23,7 @@ class VirtualMachine:
         """Initialize the virtual machine with all components."""
         self.registers = Registers()
         self.memory = Memory()
-        self.stack = Stack()
+        self.stack = Stack(self.memory)  # Stack uses memory for storage
         self.executor = Executor(self.registers, self.memory, self.stack)
         self._running = False
         self._program: bytes = b''
@@ -40,7 +40,7 @@ class VirtualMachine:
         self.memory.reset()
         self.memory.load_program(program)
         self.registers.reset()
-        self.stack.reset()
+        self.registers.sp = self.stack.reset()  # Initialize SP from stack reset
         self.executor.reset()
         self._instruction_count = 0
     
@@ -91,12 +91,22 @@ class VirtualMachine:
         # Decode instruction
         instruction = decode_instruction(self._program, ip)
         
+        # Calculate next IP for non-jump instructions
+        next_ip = ip + instruction.size
+        
         # Execute instruction
         self.executor.execute(instruction)
         
-        # Update IP if not modified by jump/call
-        if not (instruction.opcode.name in ['JMP', 'JE', 'JL', 'JG', 'CALL', 'RET']):
-            self.registers.ip += instruction.size
+        # Update IP based on whether a jump was executed
+        # The executor sets the jumped flag when any jump/call/ret is performed
+        if instruction.opcode.name in ['JMP', 'JE', 'JL', 'JG', 'CALL', 'RET']:
+            # If jump was executed, IP was already set by executor
+            # If not (conditional jump condition not met), advance to next instruction
+            if not self.executor.jumped:
+                self.registers.ip = next_ip
+        else:
+            # Normal instruction: always advance IP
+            self.registers.ip = next_ip
         
         self._instruction_count += 1
         
@@ -111,7 +121,7 @@ class VirtualMachine:
         """Reset the virtual machine to initial state."""
         self.registers.reset()
         self.memory.reset()
-        self.stack.reset()
+        self.registers.sp = self.stack.reset()  # Initialize SP from stack reset
         self.executor.reset()
         self._running = False
         self._instruction_count = 0

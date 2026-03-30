@@ -110,14 +110,17 @@ class Parser:
                         self._advance()
             
             elif token.type == TokenType.OPCODE:
-                # Calculate instruction size
+                # Calculate instruction size (new format)
+                # 0 operands: 1 byte (opcode only)
+                # 1 operand:  3 bytes (opcode + type + value)
+                # 2 operands: 5 bytes (opcode + type1 + value1 + type2 + value2)
                 opcode = Opcode[token.value]
                 if opcode in ZERO_OPERAND_OPS:
                     byte_address += 1
                 elif opcode in ONE_OPERAND_OPS:
-                    byte_address += 2
-                else:
                     byte_address += 3
+                else:
+                    byte_address += 5
                 self._advance()
             
             elif token.type == TokenType.NEWLINE:
@@ -229,6 +232,11 @@ class Parser:
     
     def _resolve_value(self, value: str) -> int:
         """Resolve a value string to integer."""
+        # First check if it's a label
+        if self.symbols.has_label(value):
+            return self.symbols.get_label(value)
+        
+        # Then try constants and numbers
         try:
             return resolve_value(value, self.symbols)
         except Exception:

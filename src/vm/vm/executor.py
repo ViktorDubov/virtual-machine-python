@@ -44,12 +44,18 @@ class Executor:
         self.memory = memory
         self.stack = stack
         self._halted = False
+        self._jumped = False  # Track if a jump was executed
         self._call_stack = []  # Track return addresses
     
     @property
     def halted(self) -> bool:
         """Check if machine is halted."""
         return self._halted
+    
+    @property
+    def jumped(self) -> bool:
+        """Check if a jump was executed in the last instruction."""
+        return self._jumped
     
     def execute(self, instruction: DecodedInstruction) -> None:
         """
@@ -59,6 +65,7 @@ class Executor:
             instruction: The instruction to execute
         """
         self._halted = False
+        self._jumped = False  # Reset jump flag at start of each instruction
         
         opcode = instruction.opcode
         
@@ -142,6 +149,11 @@ class Executor:
             self.registers.set('R1', result)
         else:
             # Two operands: ADD, SUB
+            # First operand must be a register (destination)
+            if instruction.operand1_type != OperandType.REGISTER:
+                raise InvalidOperationError(
+                    message=f"{opcode.name}: first operand must be a register"
+                )
             value1 = self._get_value(instruction.operand1_type, instruction.operand1_value)
             value2 = self._get_value(instruction.operand2_type, instruction.operand2_value)
             
@@ -159,12 +171,21 @@ class Executor:
         opcode = instruction.opcode
         
         if opcode == Opcode.NOT:
-            # NOT has only one operand
+            # NOT has only one operand - must be a register
+            if instruction.operand1_type != OperandType.REGISTER:
+                raise InvalidOperationError(
+                    message="NOT: operand must be a register"
+                )
             value = self._get_value(instruction.operand1_type, instruction.operand1_value)
             result = (~value) & 0xFF
             self._set_value(instruction.operand1_type, instruction.operand1_value, result)
         else:
             # Two operands: AND, OR, XOR
+            # First operand must be a register (destination)
+            if instruction.operand1_type != OperandType.REGISTER:
+                raise InvalidOperationError(
+                    message=f"{opcode.name}: first operand must be a register"
+                )
             value1 = self._get_value(instruction.operand1_type, instruction.operand1_value)
             value2 = self._get_value(instruction.operand2_type, instruction.operand2_value)
             
@@ -181,6 +202,11 @@ class Executor:
     
     def _exec_shift(self, instruction: DecodedInstruction) -> None:
         """Execute shift instructions (SHL, SHR)."""
+        # First operand must be a register (destination)
+        if instruction.operand1_type != OperandType.REGISTER:
+            raise InvalidOperationError(
+                message=f"{instruction.opcode.name}: first operand must be a register"
+            )
         value1 = self._get_value(instruction.operand1_type, instruction.operand1_value)
         value2 = self._get_value(instruction.operand2_type, instruction.operand2_value)
         
@@ -222,15 +248,17 @@ class Executor:
         if should_jump:
             # Jump to address (address is the instruction index, not byte address)
             self.registers.ip = address
+            self._jumped = True
     
     # === Subroutines ===
     
     def _exec_call(self, instruction: DecodedInstruction) -> None:
         """Execute CALL instruction."""
         address = instruction.operand1_value
-        # Save return address (current IP + instruction size will be set by machine)
-        self._call_stack.append(self.registers.ip)
+        # Save return address (next instruction after CALL)
+        self._call_stack.append(self.registers.ip + instruction.size)
         self.registers.ip = address
+        self._jumped = True
     
     def _exec_ret(self) -> None:
         """Execute RET instruction."""
@@ -238,6 +266,7 @@ class Executor:
             raise InvalidOperationError(message="RET without CALL")
         return_address = self._call_stack.pop()
         self.registers.ip = return_address
+        self._jumped = True
     
     # === Stack Operations ===
     
